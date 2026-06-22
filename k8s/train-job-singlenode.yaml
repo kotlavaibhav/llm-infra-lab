@@ -1,0 +1,54 @@
+# Single-node, multi-GPU training via a plain Kubernetes Job.
+# torchrun --standalone spawns one process per GPU on this one pod.
+# This is the simplest credible path when you rent a single multi-GPU node.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llm-train-singlenode
+  labels:
+    app: llm-training
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: llm-training
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: trainer
+          image: YOUR_REGISTRY/llm-infra-lab-train:latest   # built from docker/train.Dockerfile
+          args:
+            - "--standalone"
+            - "--nproc_per_node=2"          # == number of GPUs requested below
+            - "training/train_fsdp.py"
+            - "--config=training/config.yaml"
+            - "--strategy=fsdp"
+          env:
+            - name: NCCL_DEBUG
+              value: "WARN"
+            - name: HF_HOME
+              value: "/cache/hf"
+          resources:
+            requests:
+              cpu: "8"
+              memory: "48Gi"
+            limits:
+              nvidia.com/gpu: 2            # keep in sync with --nproc_per_node
+          volumeMounts:
+            - name: checkpoints
+              mountPath: /checkpoints
+            - name: hf-cache
+              mountPath: /cache/hf
+            - name: dshm                   # NCCL/dataloader need ample /dev/shm
+              mountPath: /dev/shm
+      volumes:
+        - name: checkpoints
+          persistentVolumeClaim:
+            claimName: llm-checkpoints-pvc
+        - name: hf-cache
+          emptyDir: {}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi

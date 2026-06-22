@@ -1,0 +1,18 @@
+# Training configuration. Defaults are sized to run on 2x 24-40GB GPUs.
+# Bump model_name / seq_len / batch sizes once you've confirmed it runs.
+
+model_name: Qwen/Qwen2.5-0.5B          # small, ungated, modern. Try 1.5B on bigger GPUs.
+dataset: tatsu-lab/alpaca              # any instruction dataset with instruction/input/output
+max_samples: 20000                     # cap for fast iteration; set null for full set
+seq_len: 1024
+
+epochs: 1
+micro_batch_size: 8                    # per-GPU batch; lower if you hit OOM
+grad_accum_steps: 4                    # effective batch = micro_bs * grad_accum * world_size
+learning_rate: 2.0e-5
+
+gradient_checkpointing: false          # set true to trade compute for memory
+dataloader_workers: 4
+log_every: 20
+
+output_dir: /checkpoints/run

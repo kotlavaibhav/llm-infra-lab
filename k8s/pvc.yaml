@@ -1,0 +1,13 @@
+# Persistent volume for training checkpoints. The training Job writes here;
+# you can mount the same PVC into a serving pod to load your fine-tuned weights.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llm-checkpoints-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  # storageClassName: standard   # set to your cluster's class if not default
