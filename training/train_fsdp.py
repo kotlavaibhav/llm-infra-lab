@@ -30,7 +30,7 @@ import torch
 import torch.distributed as dist
 import yaml
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
-from torch.distributed.fsdp import MixedPrecision, ShardingStrategy
+from torch.distributed.fsdp import BackwardPrefetch, MixedPrecision, ShardingStrategy
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader, DistributedSampler
@@ -69,14 +69,18 @@ def log(dist_info: DistInfo, msg: str) -> None:
         print(f"[rank0] {msg}", flush=True)
 
 
-def wrap_model(model, strategy: str, local_rank: int):
+def wrap_model(model, strategy: str, local_rank: int, zero: int = 3,
+               backward_prefetch: bool = True):
     """Wrap the model for data-parallel (DDP) or sharded (FSDP) training.
 
     DDP  : every GPU holds a full copy of the weights; gradients are
            all-reduced each step. Simple, memory-hungry.
-    FSDP : parameters, gradients and optimizer state are sharded across GPUs
-           and gathered just-in-time per layer. Scales to models that don't
-           fit on one GPU, at the cost of extra communication.
+    FSDP : gradients/optimizer state (and optionally parameters) are sharded
+           across GPUs. ``zero=2`` (SHARD_GRAD_OP) shards grads + optimizer but
+           replicates params; ``zero=3`` (FULL_SHARD) shards params too —
+           strictly less memory, strictly more communication (an extra params
+           all-gather per layer in both fwd and bwd). The whole point of the
+           study is to measure that trade-off on a given interconnect.
     """
     if strategy == "ddp":
         return DDP(model, device_ids=[local_rank])
@@ -92,11 +96,18 @@ def wrap_model(model, strategy: str, local_rank: int):
             reduce_dtype=torch.bfloat16,
             buffer_dtype=torch.bfloat16,
         )
+        sharding = (
+            ShardingStrategy.FULL_SHARD if zero == 3      # ZeRO-3
+            else ShardingStrategy.SHARD_GRAD_OP            # ZeRO-2
+        )
         return FSDP(
             model,
             auto_wrap_policy=auto_wrap,
             mixed_precision=mp,
-            sharding_strategy=ShardingStrategy.FULL_SHARD,  # ZeRO-3 equivalent
+            sharding_strategy=sharding,
+            backward_prefetch=(
+                BackwardPrefetch.BACKWARD_PRE if backward_prefetch else None
+            ),
             device_id=torch.cuda.current_device(),
             use_orig_params=True,
         )
@@ -126,8 +137,22 @@ def train(args) -> None:
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
+    # CLI overrides so a sweep can vary one knob at a time without editing
+    # config.yaml (which keeps the experiment matrix reproducible from a script).
+    if args.model is not None:
+        cfg["model_name"] = args.model
+    if args.micro_batch is not None:
+        cfg["micro_batch_size"] = args.micro_batch
+    if args.max_samples is not None:
+        cfg["max_samples"] = args.max_samples
+    if args.grad_checkpointing is not None:
+        cfg["gradient_checkpointing"] = args.grad_checkpointing
+
     dist_info = setup_distributed()
-    log(dist_info, f"world_size={dist_info.world_size} strategy={args.strategy}")
+    tag = args.strategy + (f"-zero{args.zero}" if args.strategy == "fsdp" else "")
+    log(dist_info, f"world_size={dist_info.world_size} strategy={tag} "
+                   f"model={cfg['model_name']} micro_bs={cfg['micro_batch_size']} "
+                   f"grad_ckpt={cfg.get('gradient_checkpointing', False)}")
 
     tokenizer = AutoTokenizer.from_pretrained(cfg["model_name"])
     if tokenizer.pad_token is None:
@@ -139,7 +164,10 @@ def train(args) -> None:
     if cfg.get("gradient_checkpointing", False):
         model.gradient_checkpointing_enable()
     model = model.to(dist_info.local_rank)
-    model = wrap_model(model, args.strategy, dist_info.local_rank)
+    model = wrap_model(
+        model, args.strategy, dist_info.local_rank,
+        zero=args.zero, backward_prefetch=not args.no_backward_prefetch,
+    )
 
     dataset = build_dataset(
         tokenizer,
@@ -164,6 +192,10 @@ def train(args) -> None:
     grad_accum = cfg.get("grad_accum_steps", 1)
     seq_len = cfg["seq_len"]
     micro_bs = cfg["micro_batch_size"]
+
+    # Reset so peak-memory reflects the training step (fwd + bwd + optimizer),
+    # not the transient cost of loading/wrapping the model.
+    torch.cuda.reset_peak_memory_stats()
 
     model.train()
     for epoch in range(cfg["epochs"]):
@@ -198,6 +230,13 @@ def train(args) -> None:
                 step_tokens = 0
                 t0 = time.perf_counter()
 
+    # Peak memory is the headline number for the memory-frontier experiment.
+    # Reported per-rank; ranks are symmetric so rank0 is representative.
+    peak_alloc = torch.cuda.max_memory_allocated() / 1e9
+    peak_resv = torch.cuda.max_memory_reserved() / 1e9
+    log(dist_info, f"peak_gpu_mem_alloc_gb {peak_alloc:.2f} "
+                   f"peak_gpu_mem_reserved_gb {peak_resv:.2f}")
+
     save_checkpoint(model, args.strategy, dist_info, cfg["output_dir"])
     dist.barrier()
     dist.destroy_process_group()
@@ -208,6 +247,18 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="training/config.yaml")
     p.add_argument("--strategy", choices=["ddp", "fsdp"], default="fsdp")
+    p.add_argument("--zero", type=int, choices=[2, 3], default=3,
+                   help="FSDP ZeRO stage: 2=SHARD_GRAD_OP, 3=FULL_SHARD")
+    p.add_argument("--no-backward-prefetch", action="store_true",
+                   help="disable FSDP backward prefetch (to measure its effect)")
+    p.add_argument("--model", default=None, help="override model_name")
+    p.add_argument("--micro-batch", type=int, default=None,
+                   help="override micro_batch_size")
+    p.add_argument("--max-samples", type=int, default=None,
+                   help="override max_samples")
+    p.add_argument("--grad-checkpointing", default=None,
+                   type=lambda s: s.lower() in ("1", "true", "yes"),
+                   help="override gradient_checkpointing (true/false)")
     train(p.parse_args())
 
 
