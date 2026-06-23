@@ -1,0 +1,24 @@
+[rank0] world_size=1 strategy=ddp model=Qwen/Qwen2.5-0.5B micro_bs=1 grad_ckpt=False
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 6625.64it/s]
+[rank0] epoch 0 step 20 loss 1.3093 tok/s/gpu 9,551 tok/s/cluster 9,551
+[rank0] epoch 0 step 40 loss 1.5501 tok/s/gpu 13,467 tok/s/cluster 13,467
+[rank0] epoch 0 step 60 loss 1.5662 tok/s/gpu 13,776 tok/s/cluster 13,776
+[rank0] epoch 0 step 80 loss 1.5893 tok/s/gpu 13,949 tok/s/cluster 13,949
+[rank0] epoch 0 step 100 loss 1.5645 tok/s/gpu 13,974 tok/s/cluster 13,974
+[rank0] epoch 0 step 120 loss 1.3309 tok/s/gpu 14,090 tok/s/cluster 14,090
+[rank0] epoch 0 step 140 loss 1.5430 tok/s/gpu 14,124 tok/s/cluster 14,124
+[rank0] epoch 0 step 160 loss 1.1374 tok/s/gpu 14,286 tok/s/cluster 14,286
+[rank0] epoch 0 step 180 loss 1.4257 tok/s/gpu 13,534 tok/s/cluster 13,534
+[rank0] epoch 0 step 200 loss 1.6477 tok/s/gpu 13,767 tok/s/cluster 13,767
+[rank0] epoch 0 step 220 loss 1.7489 tok/s/gpu 13,996 tok/s/cluster 13,996
+[rank0] epoch 0 step 240 loss 2.0550 tok/s/gpu 14,071 tok/s/cluster 14,071
+[rank0] epoch 0 step 260 loss 1.3308 tok/s/gpu 13,961 tok/s/cluster 13,961
+[rank0] epoch 0 step 280 loss 1.4814 tok/s/gpu 13,923 tok/s/cluster 13,923
+[rank0] epoch 0 step 300 loss 1.4826 tok/s/gpu 13,734 tok/s/cluster 13,734
+[rank0] peak_gpu_mem_alloc_gb 8.55 peak_gpu_mem_reserved_gb 9.28
+[rank0] saved checkpoint -> /checkpoints/run/model.pt
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+[rank0] done

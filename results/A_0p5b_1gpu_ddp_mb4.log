@@ -1,0 +1,12 @@
+[rank0] world_size=1 strategy=ddp model=Qwen/Qwen2.5-0.5B micro_bs=4 grad_ckpt=False
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 5982.67it/s]
+[rank0] epoch 0 step 20 loss 1.6394 tok/s/gpu 18,694 tok/s/cluster 18,694
+[rank0] epoch 0 step 40 loss 1.4631 tok/s/gpu 22,386 tok/s/cluster 22,386
+[rank0] epoch 0 step 60 loss 1.6423 tok/s/gpu 22,254 tok/s/cluster 22,254
+[rank0] peak_gpu_mem_alloc_gb 19.34 peak_gpu_mem_reserved_gb 22.07
+[rank0] saved checkpoint -> /checkpoints/run/model.pt
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+[rank0] done

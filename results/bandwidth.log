@@ -1,0 +1,38 @@
+W0623 02:16:05.111000 8602 torch/distributed/run.py:774] 
+W0623 02:16:05.111000 8602 torch/distributed/run.py:774] *****************************************
+W0623 02:16:05.111000 8602 torch/distributed/run.py:774] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W0623 02:16:05.111000 8602 torch/distributed/run.py:774] *****************************************
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+
+== all_reduce  (world_size=2) ==
+  size_MB   time_ms  algo_GBps  bus_GBps
+        1     0.067       15.8      15.8
+        4     0.236       17.8      17.8
+       16     0.918       18.3      18.3
+       64     3.618       18.5      18.5
+      256    13.418       20.0      20.0
+      512    28.201       19.0      19.0
+-> peak bus bandwidth (all_reduce): 20.0 GB/s
+
+== all_gather  (world_size=2) ==
+  size_MB   time_ms  algo_GBps  bus_GBps
+        1     0.075       13.9       6.9
+        4     0.261       16.1       8.0
+       16     1.019       16.5       8.2
+       64     4.115       16.3       8.2
+      256    14.616       18.4       9.2
+      512    29.426       18.2       9.1
+-> peak bus bandwidth (all_gather): 9.2 GB/s
+
+== reduce_scatter  (world_size=2) ==
+  size_MB   time_ms  algo_GBps  bus_GBps
+        1     0.077       13.5       6.8
+        4     0.281       14.9       7.5
+       16     1.111       15.1       7.6
+       64     4.301       15.6       7.8
+      256    16.019       16.8       8.4
+      512    31.089       17.3       8.6
+-> peak bus bandwidth (reduce_scatter): 8.6 GB/s

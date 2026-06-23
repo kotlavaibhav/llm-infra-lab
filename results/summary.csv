@@ -1,0 +1,16 @@
+run,status,tok_s_gpu,tok_s_cluster,peak_mem_gb
+A_0p5b_1gpu_ddp_mb1,ok,13961,13961,8.55
+A_0p5b_1gpu_ddp_mb2,ok,19003,19003,12.15
+A_0p5b_1gpu_ddp_mb4,ok,22254,22254,19.34
+A_0p5b_1gpu_ddp_mb8,OOM,,,
+A_0p5b_2gpu_ddp_mb1,ok,9741,19482,8.55
+A_0p5b_2gpu_ddp_mb2,ok,15806,31612,12.15
+A_0p5b_2gpu_ddp_mb4,ok,17273,34545,19.34
+A_0p5b_2gpu_ddp_mb8,OOM,,,
+B_0p5b_2gpu_ddp,ok,17239,34479,19.34
+B_0p5b_2gpu_zero2,ok,16248,32496,17.37
+B_0p5b_2gpu_zero3,ok,15625,31249,16.68
+B_0p5b_2gpu_zero3_noprefetch,ok,13459,26918,16.65
+C_3b_2gpu_ddp,OOM,,,
+C_3b_2gpu_zero2,ok,2131,4263,20.88
+C_3b_2gpu_zero3,ok,1655,3310,15.76

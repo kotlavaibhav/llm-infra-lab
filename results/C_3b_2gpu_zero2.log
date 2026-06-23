@@ -1,0 +1,31 @@
+W0623 02:21:34.953000 11130 torch/distributed/run.py:774] 
+W0623 02:21:34.953000 11130 torch/distributed/run.py:774] *****************************************
+W0623 02:21:34.953000 11130 torch/distributed/run.py:774] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W0623 02:21:34.953000 11130 torch/distributed/run.py:774] *****************************************
+[rank0] world_size=2 strategy=fsdp-zero2 model=Qwen/Qwen2.5-3B micro_bs=1 grad_ckpt=True
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights:   0%|          | 0/434 [00:00<?, ?it/s]Loading weights: 100%|██████████| 434/434 [00:00<00:00, 6911.02it/s]
+Loading weights: 100%|██████████| 434/434 [00:00<00:00, 6132.23it/s]
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+[rank0] epoch 0 step 20 loss 1.3775 tok/s/gpu 1,901 tok/s/cluster 3,802
+[rank0] epoch 0 step 40 loss 1.3799 tok/s/gpu 2,145 tok/s/cluster 4,290
+[rank0] epoch 0 step 60 loss 1.3531 tok/s/gpu 2,148 tok/s/cluster 4,295
+[rank0] epoch 0 step 80 loss 1.4676 tok/s/gpu 2,131 tok/s/cluster 4,263
+[rank0] epoch 0 step 100 loss 1.2144 tok/s/gpu 2,112 tok/s/cluster 4,223
+[rank0] epoch 0 step 120 loss 1.3266 tok/s/gpu 2,139 tok/s/cluster 4,278
+[rank0] epoch 0 step 140 loss 1.2577 tok/s/gpu 2,122 tok/s/cluster 4,244
+[rank0] peak_gpu_mem_alloc_gb 20.88 peak_gpu_mem_reserved_gb 23.82
+/usr/local/lib/python3.12/dist-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py:678: FutureWarning: FSDP.state_dict_type() and FSDP.set_state_dict_type() are being deprecated. Please use APIs, get_state_dict() and set_state_dict(), which can support different parallelisms, FSDP1, FSDP2, DDP. API doc: https://pytorch.org/docs/stable/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_state_dict .Tutorial: https://pytorch.org/tutorials/recipes/distributed_checkpoint_recipe.html .
+  warnings.warn(
+/usr/local/lib/python3.12/dist-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py:678: FutureWarning: FSDP.state_dict_type() and FSDP.set_state_dict_type() are being deprecated. Please use APIs, get_state_dict() and set_state_dict(), which can support different parallelisms, FSDP1, FSDP2, DDP. API doc: https://pytorch.org/docs/stable/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_state_dict .Tutorial: https://pytorch.org/tutorials/recipes/distributed_checkpoint_recipe.html .
+  warnings.warn(
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+[rank0] saved checkpoint -> /checkpoints/run/model.pt
+/usr/local/lib/python3.12/dist-packages/torch/distributed/distributed_c10d.py:4807: UserWarning: No device id is provided via `init_process_group` or `barrier `. Using the current device set by the user. 
+  warnings.warn(  # warn only once
+[rank0] done
