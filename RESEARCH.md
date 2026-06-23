@@ -18,7 +18,17 @@ that cost from a measured-bandwidth model, and (4) where does sharding stop bein
 overhead and become the only option?
 
 ## Hardware
-- 2× NVIDIA RTX PRO 4500 Blackwell, 32 GB each, **PCIe (no NVLink)**
+- 2× **NVIDIA RTX PRO 4500 Blackwell**, 32623 MiB each (31.37 GiB usable, the OOM
+  ceiling in the logs), verbatim from `nvidia-smi --query-gpu=name,memory.total`.
+- **Interconnect verified, not assumed.** `nvidia-smi topo -m` reports the
+  GPU0↔GPU1 link as `NODE` — "traversing PCIe as well as the interconnect between
+  PCIe host bridges within a NUMA node" — i.e. PCIe through the CPU complex, **no
+  NVLink** (no `NV#` link). This is the basis of the whole study:
+  ```
+         GPU0   GPU1
+  GPU0    X     NODE
+  GPU1   NODE    X
+  ```
 - PyTorch 2.8 + cu128, NCCL, bf16 mixed precision, Qwen2.5 (0.5B / 3B)
 
 ## 1. The interconnect floor
@@ -41,20 +51,27 @@ roughly an order of magnitude below NVLink-class fabric.
 
 ## 2. Strong scaling and the critical batch size (0.5B, DDP)
 
-| micro-batch | 1-GPU tok/s | 2-GPU tok/s/cluster | scaling efficiency |
-|---|---|---|---|
-| 1 | 13,961 | 19,482 | **70%** |
-| 2 | 19,003 | 31,612 | **83%** |
-| 4 | 22,254 | 34,545 | **78%** |
-| 8 | OOM | OOM | — |
+| micro-batch | 1-GPU tok/s | 2-GPU tok/s/cluster | scaling efficiency | runs |
+|---|---|---|---|---|
+| 1 | 13,961 | 19,482 | **70%** | 1 |
+| 2 | 19,003 | 31,612 | **83%** | 1 |
+| 4 | 22,358 | 34,515 | **77%** | median of 3 (σ < 1%) |
+| 8 | OOM | OOM | — | — |
 
-**Finding 2 — efficiency is bought with batch size.** The gradient `all_reduce`
-volume is *fixed* (it's the model size, ~1 GB, independent of batch). Bigger
-batches do more compute per fixed communication, so efficiency jumps from 70% →
-83% going from batch 1 → 2. (Batch 4 dips slightly to 78%; the single-GPU
-baseline is near compute-saturation there and per-run noise can't be excluded —
-the mechanism, not the wiggle, is the point.) On a fast fabric this curve would
-be flatter and higher; the steep low-batch penalty is a *PCIe* signature.
+**Finding 2 — efficiency is bought with batch size, but non-monotonically.** The
+gradient `all_reduce` volume is *fixed* (model size, ~1 GB, independent of batch),
+so bigger batches do more compute per fixed communication and efficiency jumps
+70% → 83% from batch 1 → 2. Batch 4 then *drops* to 77% — and this is **not
+noise**: three independent runs agree within <1% (22,254 / 22,388 / 22,358
+tok/s/gpu single-GPU; 34,545 / 34,515 / 34,344 cluster). Naive comms-amortisation
+predicts efficiency should keep *rising* with batch, so this is a genuine anomaly.
+The likely cause is on-thesis: with the `NODE` topology, host↔device transfers and
+the gradient all-reduce contend for the *same* PCIe/host-bridge path, and that
+contention grows with batch — the single GPU gains more from batch 4 (no comms to
+contend with) than the 2-GPU per-card throughput does. Stated as a hypothesis, not
+a closed result; isolating it (e.g. pinned-memory / transfer-stream profiling) is
+follow-up work. On an NVLink fabric this curve would be flatter and higher; the
+steep low-batch penalty *and* the contention dip are both PCIe signatures.
 
 ## 3. DDP vs ZeRO-2 vs ZeRO-3, and the cost of overlap (0.5B, batch 4)
 
@@ -78,8 +95,19 @@ people leave on default and never quantify.
 
 ## 4. Model vs measurement: is it bandwidth-bound?
 
-`analysis/scaling_model.py` predicts a *no-overlap* efficiency floor from
-comm-volume ÷ measured bandwidth.
+`analysis/scaling_model.py` predicts a *no-overlap* efficiency floor. The model
+is explicit and falsifiable:
+
+> step_time = compute_time + comm_time, with **zero overlap assumed**;
+> comm_time = comm_bytes / measured_bus_bandwidth; and comm_bytes per step =
+> `(n-1)/n · P · 2 bytes` × {DDP: 2 (grad all-reduce), ZeRO-2: 1 (grad
+> reduce-scatter), ZeRO-3: 3 (+param all-gather, fwd+bwd)}.
+> predicted efficiency = compute_time / step_time.
+
+Because it assumes *no* compute/comms overlap, it is a **floor**: any measured
+efficiency *above* it is, by construction, the overlap the runtime achieved. Each
+strategy is evaluated against the bandwidth of the collective it actually uses
+(DDP→all_reduce 20 GB/s; ZeRO→all_gather/reduce_scatter ~9 GB/s).
 
 | strategy | model floor (correct collective BW) | measured eff | gap = overlap |
 |---|---|---|---|
@@ -105,9 +133,11 @@ slow `all_gather` channel.
 | ZeRO-3 | trains | 15.76 GB |
 
 **Finding 6 — sharding becomes the only option, and ZeRO-3's edge grows with
-scale.** DDP can't train 3B at all: it replicates ~16 bytes/param (params + grad
-+ fp32 master + Adam m,v) per GPU ≈ 48 GB ≫ 32 GB, and dies precisely allocating
-the optimizer's second moment. ZeRO-2 fits (20.9 GB); ZeRO-3 fits with far more
+scale.** DDP can't train 3B at all: it replicates the full training state on
+every GPU. Under mixed-precision AdamW that is **16 bytes/parameter** — bf16
+param (2) + bf16 grad (2) + fp32 master copy (4) + Adam first moment `m` (4) +
+Adam second moment `v` (4) = 16. For 3B params that is **~48 GB per GPU ≫ 32 GB**,
+and DDP dies precisely while allocating the optimizer's second moment. ZeRO-2 fits (20.9 GB); ZeRO-3 fits with far more
 headroom (15.8 GB). The ZeRO-3-over-ZeRO-2 saving **grows from 0.7 GB at 0.5B to
 5.1 GB at 3B** — because parameter sharding matters more as parameters come to
 dominate the footprint. The cost: ZeRO-3 is 22% slower than ZeRO-2 here (3,310
@@ -140,5 +170,5 @@ torchrun --standalone --nproc_per_node=2 bench/nccl_bench.py   # interconnect
 bash scripts/run_experiments.sh                                # full matrix
 python analysis/collect_results.py                             # -> results/summary.csv
 python analysis/scaling_model.py --params 0.5e9 --bus-gbps 20 \
-    --compute-tok-s-1gpu 22254 --tokens-per-step 4096          # model vs measured
+    --compute-tok-s-1gpu 22358 --tokens-per-step 4096          # model vs measured
 ```
